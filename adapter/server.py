@@ -1,18 +1,55 @@
-"""Real runner: wraps qi21_tt.py + enc_tt.py + vae_tt.py behind the Moatgate runner contract.
+"""Real card runner: bridges Moatgate image generation route to Qwen-Image 2.1 harness."""
 
-TODO(phase 1a/2, needs the card):
-- Load Qwen3-VL encoder, 7.1B single-stream DiT (LoFi matmuls approved by eye), and 2D VAE decoder on 1 p150a;
-- Expose POST /v1/images/generations (1920x1088 cropped to 1920x1080, 1024x1024);
-- Cleanly close the device on SIGTERM and print the close marker.
-"""
+from __future__ import annotations
 
+import os
 import sys
+from pathlib import Path
+
+PLUGIN_DIR = Path(__file__).resolve().parent.parent
 
 
 def main() -> None:
-    sys.stderr.write("qwen-image-21: real card adapter is not implemented yet. "
-                     "Run Moatgate with MOATGATE_FAKE=1 to use the fake runner.\n")
-    sys.exit(2)
+    if os.environ.get("MOATGATE_FAKE", "").lower() in ("1", "true", "yes"):
+        from adapter import fake_runner
+
+        fake_runner.main()
+        return
+
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+    from moatgate_runner import Runner
+    from moatgate_runner.bridge import CliJobAdapter
+
+    r = Runner("qwen-image-21", close_marker=os.environ.get("MOATGATE_CLOSE_MARKER_TEXT", "MOATGATE_CLOSED"))
+    bridge = CliJobAdapter(
+        r,
+        modality="image",
+        cmd_env_var="MOATGATE_QWEN_IMAGE_21_CMD",
+        script_candidates=[
+            PLUGIN_DIR / "harness" / "gen.py",
+            PLUGIN_DIR / "adapter" / "run_image.py",
+            Path("/opt/qwen-image-21/qi21_tt.py"),
+        ],
+        default_out_ext="png",
+        default_mime="image/png",
+    )
+
+    @r.app.post("/v1/images/generations")
+    async def generate(request: Request):
+        if not r.ready.is_set():
+            return JSONResponse({"error": {"message": "not ready", "type": "server_error"}}, status_code=503)
+        body = await request.json()
+        try:
+            return await bridge.execute_job(body)
+        except Exception as exc:  # noqa: BLE001
+            return JSONResponse({"error": {"message": str(exc), "type": "server_error"}}, status_code=500)
+
+    try:
+        r.run(bridge.load)
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"qwen-image-21 bridge error: {exc}\n")
+        sys.exit(2)
 
 
 if __name__ == "__main__":
