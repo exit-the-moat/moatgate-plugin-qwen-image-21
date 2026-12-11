@@ -1,4 +1,4 @@
-"""Real card runner: bridges Moatgate image generation route to Qwen-Image 2.1 harness."""
+"""Real card runner: bridges Moatgate image generation/edit routes to persistent Qwen-Image 2.1 HTTP server."""
 
 from __future__ import annotations
 
@@ -16,46 +16,21 @@ def main() -> None:
         fake_runner.main()
         return
 
-    from fastapi import Request
-    from fastapi.responses import JSONResponse
     from moatgate_runner import Runner
-    from moatgate_runner.bridge import CliJobAdapter
+    from moatgate_runner.bridge import HttpBridgeAdapter
 
     r = Runner("qwen-image-21", close_marker=os.environ.get("MOATGATE_CLOSE_MARKER_TEXT", "MOATGATE_CLOSED"))
-    bridge = CliJobAdapter(
+    bridge = HttpBridgeAdapter(
         r,
-        modality="image",
         cmd_env_var="MOATGATE_QWEN_IMAGE_21_CMD",
         script_candidates=[
-            PLUGIN_DIR / "harness" / "gen.py",
-            PLUGIN_DIR / "adapter" / "run_image.py",
-            Path("/opt/ep3/qi21/model/gen.py"),
-            Path("/opt/ep3/qi21/edit/gen_refs.py"),
+            PLUGIN_DIR / "serve.sh",
+            Path("/opt/ep3/qi21/serve.sh"),
         ],
-        default_out_ext="png",
-        default_mime="image/png",
+        health_paths=("/health",),
+        routes=("/v1/images/generations", "/v1/images/edits"),
+        startup_timeout_s=600.0,
     )
-
-    @r.app.post("/v1/images/generations")
-    async def generate(request: Request):
-        if not r.ready.is_set():
-            return JSONResponse({"error": {"message": "not ready", "type": "server_error"}}, status_code=503)
-        body = await request.json()
-        try:
-            return await bridge.execute_job({**body, "_task": "generate"})
-        except Exception as exc:  # noqa: BLE001
-            return JSONResponse({"error": {"message": str(exc), "type": "server_error"}}, status_code=500)
-
-    @r.app.post("/v1/images/edits")
-    async def edit(request: Request):
-        if not r.ready.is_set():
-            return JSONResponse({"error": {"message": "not ready", "type": "server_error"}}, status_code=503)
-        body = await request.json()
-        try:
-            return await bridge.execute_job({**body, "_task": "edit"})
-        except Exception as exc:  # noqa: BLE001
-            return JSONResponse({"error": {"message": str(exc), "type": "server_error"}}, status_code=500)
-
     try:
         r.run(bridge.load)
     except Exception as exc:  # noqa: BLE001
