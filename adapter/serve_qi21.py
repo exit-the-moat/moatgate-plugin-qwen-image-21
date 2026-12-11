@@ -84,6 +84,7 @@ class QI21Engine:
         self.enc = EncTT(self.dev, MDIR, log=log)
         tv = AutoencoderKLQwenImage21.from_pretrained(MDIR, subfolder="vae", torch_dtype=torch.float32).eval()
         self.vae = VaeDecTT(self.dev, tv)
+        self.vae.cfg_dram_all = True
         self.vmean = torch.tensor(tv.config.latents_mean).view(1, 64, 1, 1)
         self.vstd = torch.tensor(tv.config.latents_std).view(1, 64, 1, 1)
         del tv
