@@ -29,7 +29,8 @@ def main() -> None:
         script_candidates=[
             PLUGIN_DIR / "harness" / "gen.py",
             PLUGIN_DIR / "adapter" / "run_image.py",
-            Path("/opt/qwen-image-21/qi21_tt.py"),
+            Path("/opt/ep3/qi21/model/gen.py"),
+            Path("/opt/ep3/qi21/edit/gen_refs.py"),
         ],
         default_out_ext="png",
         default_mime="image/png",
@@ -41,7 +42,17 @@ def main() -> None:
             return JSONResponse({"error": {"message": "not ready", "type": "server_error"}}, status_code=503)
         body = await request.json()
         try:
-            return await bridge.execute_job(body)
+            return await bridge.execute_job({**body, "_task": "generate"})
+        except Exception as exc:  # noqa: BLE001
+            return JSONResponse({"error": {"message": str(exc), "type": "server_error"}}, status_code=500)
+
+    @r.app.post("/v1/images/edits")
+    async def edit(request: Request):
+        if not r.ready.is_set():
+            return JSONResponse({"error": {"message": "not ready", "type": "server_error"}}, status_code=503)
+        body = await request.json()
+        try:
+            return await bridge.execute_job({**body, "_task": "edit"})
         except Exception as exc:  # noqa: BLE001
             return JSONResponse({"error": {"message": str(exc), "type": "server_error"}}, status_code=500)
 

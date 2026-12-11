@@ -1,11 +1,11 @@
 schema: 1
 id: qwen-image-21
-version: 1.1.0
-display_name: "Qwen-Image 2.1"
-summary: "7.1B single-stream DiT text-to-image on one Tenstorrent p150a (104.6 FHD images/h)"
+version: 1.2.0
+display_name: "Qwen-Image 2.1 (& Edit / Turbo)"
+summary: "7.1B single-stream DiT text-to-image, multi-reference editing, and 8-step Turbo on 1 Tenstorrent p150a (104.6 FHD images/h)"
 modality: image
-api: [POST /v1/images/generations]
-model_names: [qwen-image-21]
+api: [POST /v1/images/generations, POST /v1/images/edits]
+model_names: [qwen-image-21, qwen-image-21-edit, qwen-image-21-turbo]
 runtime:
   tt_metal: de59f8a
   entry: [python, -u, -m, adapter.server]
@@ -18,7 +18,31 @@ runtime:
 topologies:
   - name: 1card
     cards: 1
-    env: {QI21_MATMUL_FID: LoFi}
+    model_names: [qwen-image-21]
+    models: [Qwen/Qwen-Image-2.1]
+    env: {QI21_MATMUL_FID: LoFi, QI21_MODE: gen}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 1
+    queue_depth: 16
+    reset_after_stop: unclean
+  - name: 1card-edit
+    cards: 1
+    model_names: [qwen-image-21-edit]
+    models: [Qwen/Qwen-Image-2.1]
+    env: {QI21_MATMUL_FID: LoFi, QI21_MODE: edit}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 1
+    queue_depth: 16
+    reset_after_stop: unclean
+  - name: 1card-turbo
+    cards: 1
+    model_names: [qwen-image-21-turbo]
+    models: [Qwen/Qwen-Image-2.1-Turbo]
+    env: {QI21_MATMUL_FID: LoFi, QI21_MODE: turbo}
     card_dram_gb: unmeasured
     host_ram_gb: unmeasured
     cpu_threads: unmeasured
@@ -28,6 +52,8 @@ topologies:
 models:
   - {repo: Qwen/Qwen-Image-2.1, revision: d26bb61231c3, local_name: qwen-image-2.1,
      size_gb: 33.1, licence: "Qwen Research License"}
+  - {repo: Qwen/Qwen-Image-2.1-Turbo, revision: main, local_name: qwen-image-2.1-turbo,
+     size_gb: 14.0, licence: "Qwen Research License"}
 licence:
   spdx: LicenseRef-Qwen-Research
   osi: false
