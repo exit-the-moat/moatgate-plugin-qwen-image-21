@@ -1,0 +1,57 @@
+schema: 1
+id: qwen-image-21
+version: 1.0.0
+display_name: "Qwen-Image 2.1"
+summary: "7.1B single-stream DiT text-to-image on one Tenstorrent p150a (104.6 FHD images/h)"
+modality: image
+api: [POST /v1/images/generations]
+model_names: [qwen-image-21]
+runtime:
+  tt_metal: de59f8a
+  entry: [python, -u, -m, adapter.server]
+  fake_entry: [python, -m, adapter.fake_runner]
+  close_marker: "qwen-image-21: device closed|clean close done|MOATGATE_CLOSED"
+  ready_marker: "READY"
+  phases:
+    - {match: "cache_build|converting", phase: cache_build}
+    - {match: "(?i)warm", phase: warmup}
+topologies:
+  - name: 1card
+    cards: 1
+    env: {QI21_MATMUL_FID: LoFi}
+    card_dram_gb: unmeasured
+    host_ram_gb: unmeasured
+    cpu_threads: unmeasured
+    max_concurrency: 1
+    queue_depth: 16
+    reset_after_stop: unclean
+models:
+  - {repo: Qwen/Qwen-Image-2.1, revision: d26bb61231c3, local_name: qwen-image-2.1,
+     size_gb: 33.1, licence: "Qwen Research License"}
+licence:
+  spdx: LicenseRef-Qwen-Research
+  osi: false
+  ai_disclosure: true
+  summary: "Qwen Research License: non-commercial research use only; commercial use requires a separate Qwen licence."
+  restrictions:
+    - "Non-commercial / research use only unless you hold a separate commercial licence from Alibaba/Qwen"
+    - "Do not publish modified weights or name derivatives 'Qwen...'"
+fake: true
+requires:
+  plugin_api: 1
+  moatgate: ">=0.1, <0.5"
+  runtime: image:de59f8a
+  firmware: ">=19.15.0"
+  tt_kmd: ">=2.11.0"
+  arch: blackhole
+  boards: [p150a]
+build:
+  kind: none
+  steps: []
+permissions:
+  network_at_runtime: false
+  host_ram_gb: unmeasured
+  writes: [cache]
+facts:
+  - {fact: "104.6 full-HD images/h (33.1 s/image) on 1 card with LoFi matmuls", source: "research/qwen-image-21-p150a-2026-11-29.md"}
+  - {fact: "82.8 full-HD images/h (42.0 s/image) on 1 card with HiFi2 matmuls", source: "research/qwen-image-21-p150a-2026-11-29.md"}
