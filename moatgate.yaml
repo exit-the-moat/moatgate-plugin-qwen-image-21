@@ -1,6 +1,6 @@
 schema: 1
 id: qwen-image-21
-version: 1.3.0
+version: 1.3.1
 display_name: "Qwen-Image 2.1 (& Edit / Turbo)"
 summary: "7.1B single-stream DiT text-to-image, multi-reference editing, and 8-step Turbo on 1 Tenstorrent p150a (104.6 FHD images/h)"
 modality: image
@@ -12,6 +12,10 @@ runtime:
   fake_entry: [python, -m, adapter.fake_runner]
   close_marker: "qwen-image-21: device closed|clean close done|MOATGATE_CLOSED"
   ready_marker: "READY"
+  open_failure:
+    - "Timed out while waiting for active ethernet core"
+    - "wait_for_fabric_router_sync"
+    - "(?i)fabric\\s+router\\s+sync"
   phases:
     - {match: "cache_build|converting", phase: cache_build}
     - {match: "(?i)warm", phase: warmup}
