@@ -44,17 +44,17 @@ fi
 if [[ -z "$MODEL_DIR" ]]; then
   if [[ "$TOPO" == *"turbo"* || "$MODE" == "turbo" ]]; then
     for cand in \
-      "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1-Turbo@main" \
-      "/mnt/nvme/moatgate/data/models/hf/Qwen/Qwen-Image-2.1-Turbo@main" \
-      "/mnt/nvme/llm-hf/qwen-image-2.1-turbo"; do
-      [[ -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
+      "${MOATGATE_WEIGHTS_DIR:-}" \
+      "${QI21_MODEL_DIR:-}" \
+      "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1-Turbo@main"; do
+      [[ -n "$cand" && -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
     done
   else
     for cand in \
-      "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1@d26bb61231c3" \
-      "/mnt/nvme/moatgate/data/models/hf/Qwen/Qwen-Image-2.1@d26bb61231c3" \
-      "/mnt/nvme/llm-hf/qwen-image-2.1"; do
-      [[ -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
+      "${MOATGATE_WEIGHTS_DIR:-}" \
+      "${QI21_MODEL_DIR:-}" \
+      "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1@d26bb61231c3"; do
+      [[ -n "$cand" && -d "$cand" ]] && { MODEL_DIR="$cand"; break; }
     done
   fi
 fi
@@ -65,24 +65,14 @@ if [[ ! -d "$MODEL_DIR" ]]; then
 fi
 
 # Cache separation between Base/Edit and Turbo
+BASE_CACHE="${MOATGATE_CACHE_DIR:-/data/cache/qwen-image-21}"
 if [[ "$TOPO" == *"turbo"* || "$MODE" == "turbo" ]]; then
-  if [[ -d "/mnt/nvme/qi21/cache_turbo" ]]; then
-    QI21_CACHE_DIR="/mnt/nvme/qi21/cache_turbo"
-  else
-    QI21_CACHE_DIR="${MOATGATE_CACHE_DIR:-/data/cache/qwen-image-21}/cache_turbo"
-  fi
+  QI21_CACHE_DIR="${QI21_CACHE_DIR:-${BASE_CACHE}/cache_turbo}"
 else
-  if [[ -d "/mnt/nvme/qi21/cache" ]]; then
-    QI21_CACHE_DIR="/mnt/nvme/qi21/cache"
-  else
-    QI21_CACHE_DIR="${MOATGATE_CACHE_DIR:-/data/cache/qwen-image-21}/cache"
-  fi
+  QI21_CACHE_DIR="${QI21_CACHE_DIR:-${BASE_CACHE}/cache}"
 fi
 
-WORK_ROOT="/mnt/nvme/qi21/edit"
-if [[ ! -d "/mnt/nvme/qi21/edit" || ! -w "/mnt/nvme/qi21/edit" ]]; then
-  WORK_ROOT="${MOATGATE_CACHE_DIR:-/data/cache/qwen-image-21}/edit"
-fi
+WORK_ROOT="${QI21_WORK_DIR:-${BASE_CACHE}/edit}"
 mkdir -p "$WORK_ROOT/jit" "$WORK_ROOT/logs" "$WORK_ROOT/tmp" "$WORK_ROOT/hf_home" "$WORK_ROOT/refcache"
 if [[ ! -d "$QI21_CACHE_DIR" ]]; then
   mkdir -p "$QI21_CACHE_DIR"
@@ -90,31 +80,53 @@ fi
 
 BASE_IMG_DIR=""
 for cand in \
-  "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1@d26bb61231c3" \
-  "/mnt/nvme/moatgate/data/models/hf/Qwen/Qwen-Image-2.1@d26bb61231c3" \
-  "/mnt/nvme/llm-hf/qwen-image-2.1"; do
-  [[ -d "$cand" ]] && { BASE_IMG_DIR="$cand"; break; }
+  "${QI21_BASE_MODEL_DIR:-}" \
+  "${MOATGATE_MODELS_DIR:-/data/models/hf}/Qwen/Qwen-Image-2.1@d26bb61231c3"; do
+  [[ -n "$cand" && -d "$cand" ]] && { BASE_IMG_DIR="$cand"; break; }
 done
 
-H="/home/container_app_user/tt-metal"
+H="${TT_METAL_HOME:-/home/container_app_user/tt-metal}"
+QI21_CODE_DIR="${QI21_CODE_DIR:-/opt/ep3/qi21/edit}"
 
 # ------------------------------------------------------------------ In-container native path
 if [[ "$IN_CONTAINER" -eq 1 ]]; then
   CHILD_PID=""
+  CHILD_RC=1
+  STOP_SIGNALLED=0
   CLEANED=0
+  on_signal_container() {
+    STOP_SIGNALLED=1
+    cleanup_container 0
+    exit "$CHILD_RC"
+  }
   cleanup_container() {
+    local exit_rc="${1:-$?}"
     if [[ "$CLEANED" -eq 1 ]]; then
       return
     fi
     CLEANED=1
     trap - TERM INT EXIT
-    if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
-      kill -TERM "$CHILD_PID" 2>/dev/null || true
-      wait "$CHILD_PID" 2>/dev/null || true
+    local clean=0
+    if [[ "$STOP_SIGNALLED" -eq 1 ]]; then
+      if [[ -n "$CHILD_PID" ]] && kill -0 "$CHILD_PID" 2>/dev/null; then
+        kill -TERM "$CHILD_PID" 2>/dev/null || true
+        CHILD_RC=0
+        wait "$CHILD_PID" 2>/dev/null || CHILD_RC=$?
+        if [[ "$CHILD_RC" -eq 0 ]]; then
+          clean=1
+        fi
+      elif [[ "$CHILD_RC" -eq 0 ]]; then
+        clean=1
+      fi
+    elif [[ "$exit_rc" -eq 0 && "$CHILD_RC" -eq 0 ]]; then
+      clean=1
     fi
-    echo "MOATGATE_CLOSED"
+    if [[ "$clean" -eq 1 ]]; then
+      echo "MOATGATE_CLOSED"
+    fi
   }
-  trap cleanup_container TERM INT EXIT
+  trap on_signal_container TERM INT
+  trap 'cleanup_container $?' EXIT
 
   if [[ -f "${PYTHON_ENV_DIR:-$H/python_env}/bin/activate" ]]; then
     # shellcheck disable=SC1091
@@ -141,43 +153,69 @@ if [[ "$IN_CONTAINER" -eq 1 ]]; then
   export SERVE_HOST="127.0.0.1"
   export SERVE_PORT="${PORT}"
   export PYTHONDONTWRITEBYTECODE=1
-  export PYTHONPATH="$H:$H/ttnn:/opt/ep3/qi21/edit"
+  export PYTHONPATH="$H:$H/ttnn:${QI21_CODE_DIR}"
 
-  if [[ -d /opt/ep3/qi21/edit ]]; then
-    cd /opt/ep3/qi21/edit
+  if [[ -d "$QI21_CODE_DIR" ]]; then
+    cd "$QI21_CODE_DIR"
   fi
   python3 -u "$PLUGIN_DIR/adapter/serve_qi21.py" &
   CHILD_PID=$!
-  wait "$CHILD_PID"
+  CHILD_RC=0
+  wait "$CHILD_PID" || CHILD_RC=$?
   CHILD_PID=""
-  exit 0
+  exit "$CHILD_RC"
 fi
 
 # ------------------------------------------------------------------ Host bare-metal sibling podman path
 ACQUIRED_LOCK=""
 POD_PID=""
+POD_RC=1
+STOP_SIGNALLED=0
 CLEANED=0
 
+on_signal() {
+  STOP_SIGNALLED=1
+  cleanup 0
+  exit "$POD_RC"
+}
+
 cleanup() {
+  local exit_rc="${1:-$?}"
   if [[ "$CLEANED" -eq 1 ]]; then
     return
   fi
   CLEANED=1
   trap - TERM INT EXIT
-  echo "Closing qwen-image-21 container ${CNAME}..."
-  podman stop -t 20 "$CNAME" >/dev/null 2>&1 || true
-  if [[ -n "$POD_PID" ]]; then
-    wait "$POD_PID" 2>/dev/null || true
+  local clean=0
+  if [[ "$STOP_SIGNALLED" -eq 1 ]]; then
+    echo "Closing qwen-image-21 container ${CNAME}..."
+    podman stop -t 20 "$CNAME" >/dev/null 2>&1 || true
+    if [[ -n "$POD_PID" ]]; then
+      POD_RC=0
+      wait "$POD_PID" 2>/dev/null || POD_RC=$?
+      if [[ "$POD_RC" -eq 0 ]]; then
+        clean=1
+      fi
+    elif [[ "$POD_RC" -eq 0 ]]; then
+      clean=1
+    fi
+  elif [[ "$exit_rc" -eq 0 && "$POD_RC" -eq 0 ]]; then
+    clean=1
   fi
   podman rm -f "$CNAME" >/dev/null 2>&1 || true
   if [[ -n "$ACQUIRED_LOCK" ]]; then
     rm -rf "$ACQUIRED_LOCK" || true
   fi
-  echo "MOATGATE_CLOSED"
+  if [[ "$clean" -eq 1 ]]; then
+    echo "MOATGATE_CLOSED"
+  fi
 }
-trap cleanup TERM INT EXIT
+trap on_signal TERM INT
+trap 'cleanup $?' EXIT
 
-lk="/opt/ep0/card${CARD}.lock"
+LOCK_DIR="${MOATGATE_LOCK_DIR:-/var/run/moatgate}"
+mkdir -p "$LOCK_DIR"
+lk="${LOCK_DIR}/card${CARD}.lock"
 if ! mkdir "$lk" 2>/dev/null; then
   echo "LOCK_BUSY $lk: $(cat "$lk/owner" 2>/dev/null || echo unknown)" >&2
   exit 98
@@ -205,10 +243,10 @@ podman run --rm --name "$CNAME" --network=host \
   --device /dev/tenstorrent --security-opt=label=disable --ipc=host \
   --memory=44g --memory-swap=48g \
   -v /dev/hugepages-1G:/dev/hugepages-1G \
-  -v /opt/ep3/qi21/edit:/opt/ep3/qi21/edit:ro \
+  -v "${QI21_CODE_DIR}:${QI21_CODE_DIR}:ro" \
   -v "$PLUGIN_DIR:/plugin:ro" \
   -v "$N:$N" \
-  -v /mnt/nvme/qi21:/mnt/nvme/qi21 \
+  -v "${QI21_CACHE_DIR}:${QI21_CACHE_DIR}" \
   -v "$N/tmp:/tmp" \
   -v "$N/hf_home:/root/.cache" \
   "${EXTRA_MOUNTS[@]}" \
@@ -228,9 +266,11 @@ podman run --rm --name "$CNAME" --network=host \
   -e "SERVE_HOST=127.0.0.1" \
   -e "SERVE_PORT=${PORT}" \
   -e "PYTHONDONTWRITEBYTECODE=1" \
-  -w /opt/ep3/qi21/edit --user root --entrypoint /bin/bash "$IMG" -c \
-  "source \$PYTHON_ENV_DIR/bin/activate; export PYTHONPATH=$H:$H/ttnn:/opt/ep3/qi21/edit; exec python3 -u /plugin/adapter/serve_qi21.py" &
+  -w "${QI21_CODE_DIR}" --user root --entrypoint /bin/bash "$IMG" -c \
+  "source \$PYTHON_ENV_DIR/bin/activate; export PYTHONPATH=$H:$H/ttnn:${QI21_CODE_DIR}; exec python3 -u /plugin/adapter/serve_qi21.py" &
 
 POD_PID=$!
-wait "$POD_PID"
+POD_RC=0
+wait "$POD_PID" || POD_RC=$?
 POD_PID=""
+exit "$POD_RC"
