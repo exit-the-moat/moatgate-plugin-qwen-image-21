@@ -16,7 +16,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, "/opt/ep3/qi21/edit")
+sys.path.insert(0, os.environ.get("QI21_CODE_DIR", "/opt/qwen-image-21/edit"))
 
 import numpy as np
 import torch
@@ -105,12 +105,12 @@ class QI21Engine:
 
     def _ensure_edit_tools(self) -> None:
         if self.hp is None:
-            self.hp = HostProj()
+            self.hp = HostProj(model_dir=MDIR)
         if self.prep is None:
             from vae_enc_tt import VaeEncTT
             from vis_tt import VisTT
 
-            self.prep = RefPrep(log=log)
+            self.prep = RefPrep(log=log, model_dir=MDIR)
             self.prep.vis_tt = VisTT(self.dev, self.prep.vis(), log=log)
             self.prep.vae_enc_tt = VaeEncTT(self.dev, self.prep.vae())
 

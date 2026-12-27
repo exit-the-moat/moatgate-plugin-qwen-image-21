@@ -86,7 +86,7 @@ for cand in \
 done
 
 H="${TT_METAL_HOME:-/home/container_app_user/tt-metal}"
-QI21_CODE_DIR="${QI21_CODE_DIR:-/opt/ep3/qi21/edit}"
+QI21_CODE_DIR="${QI21_CODE_DIR:-/opt/qwen-image-21/edit}"
 
 # ------------------------------------------------------------------ In-container native path
 if [[ "$IN_CONTAINER" -eq 1 ]]; then
@@ -148,6 +148,9 @@ if [[ "$IN_CONTAINER" -eq 1 ]]; then
   export TT_METAL_CACHE="$WORK_ROOT/jit"
   export QI21_MODEL_DIR="${MODEL_DIR}"
   export QI21_CACHE="${QI21_CACHE_DIR}"
+  export QI21_CACHE_DIR="${QI21_CACHE_DIR}"
+  export QI21_WORK_DIR="${WORK_ROOT}"
+  export QI21_REFCACHE="${QI21_REFCACHE:-${WORK_ROOT}/refcache}"
   export QI21_MODE="${MODE}"
   export QI21_MATMUL_FID="${FID}"
   export SERVE_HOST="127.0.0.1"
@@ -260,7 +263,11 @@ podman run --rm --name "$CNAME" --network=host \
   -e "TT_METAL_INSPECTOR=0" \
   -e "TT_METAL_LOGS_PATH=$N/logs" \
   -e "TT_METAL_CACHE=$N/jit" \
+  -e "QI21_MODEL_DIR=/models/qwen-image-2.1" \
   -e "QI21_CACHE=${QI21_CACHE_DIR}" \
+  -e "QI21_CACHE_DIR=${QI21_CACHE_DIR}" \
+  -e "QI21_WORK_DIR=$N" \
+  -e "QI21_REFCACHE=$N/refcache" \
   -e "QI21_MODE=${MODE}" \
   -e "QI21_MATMUL_FID=${FID}" \
   -e "SERVE_HOST=127.0.0.1" \

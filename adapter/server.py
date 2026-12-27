@@ -25,7 +25,7 @@ def main() -> None:
         cmd_env_var="MOATGATE_QWEN_IMAGE_21_CMD",
         script_candidates=[
             PLUGIN_DIR / "serve.sh",
-            Path("/opt/ep3/qi21/serve.sh"),
+            Path("/opt/qwen-image-21/serve.sh"),
         ],
         health_paths=("/health",),
         routes=("/v1/images/generations", "/v1/images/edits"),

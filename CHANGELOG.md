@@ -6,7 +6,7 @@
 
 ## 1.2.0
 
-- Add `qwen-image-21-edit` (`1card-edit`) and `qwen-image-21-turbo` (`1card-turbo` using `Qwen/Qwen-Image-2.1-Turbo`), plus `POST /v1/images/edits` and `/opt/ep3/qi21` harness candidate paths.
+- Add `qwen-image-21-edit` (`1card-edit`) and `qwen-image-21-turbo` (`1card-turbo` using `Qwen/Qwen-Image-2.1-Turbo`), plus `POST /v1/images/edits` and `/opt/qwen-image-21` harness candidate paths.
 
 ## 1.0.0
 
