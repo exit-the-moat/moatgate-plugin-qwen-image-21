@@ -16,7 +16,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, os.environ.get("QI21_CODE_DIR", "/opt/qwen-image-21/edit"))
+sys.path.insert(0, os.environ.get("QI21_CODE_DIR", str(Path(__file__).resolve().parent.parent / "engine" / "edit")))
 
 import numpy as np
 import torch

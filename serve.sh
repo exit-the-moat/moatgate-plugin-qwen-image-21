@@ -86,7 +86,7 @@ for cand in \
 done
 
 H="${TT_METAL_HOME:-/home/container_app_user/tt-metal}"
-QI21_CODE_DIR="${QI21_CODE_DIR:-/opt/qwen-image-21/edit}"
+QI21_CODE_DIR="${QI21_CODE_DIR:-${PLUGIN_DIR}/engine/edit}"
 
 # ------------------------------------------------------------------ In-container native path
 if [[ "$IN_CONTAINER" -eq 1 ]]; then
@@ -156,7 +156,7 @@ if [[ "$IN_CONTAINER" -eq 1 ]]; then
   export SERVE_HOST="127.0.0.1"
   export SERVE_PORT="${PORT}"
   export PYTHONDONTWRITEBYTECODE=1
-  export PYTHONPATH="$H:$H/ttnn:${QI21_CODE_DIR}"
+  export PYTHONPATH="$H:$H/ttnn:${QI21_CODE_DIR}:${PLUGIN_DIR}/engine"
 
   if [[ -d "$QI21_CODE_DIR" ]]; then
     cd "$QI21_CODE_DIR"
@@ -274,7 +274,7 @@ podman run --rm --name "$CNAME" --network=host \
   -e "SERVE_PORT=${PORT}" \
   -e "PYTHONDONTWRITEBYTECODE=1" \
   -w "${QI21_CODE_DIR}" --user root --entrypoint /bin/bash "$IMG" -c \
-  "source \$PYTHON_ENV_DIR/bin/activate; export PYTHONPATH=$H:$H/ttnn:${QI21_CODE_DIR}; exec python3 -u /plugin/adapter/serve_qi21.py" &
+  "source \$PYTHON_ENV_DIR/bin/activate; export PYTHONPATH=$H:$H/ttnn:${QI21_CODE_DIR}:/plugin/engine; exec python3 -u /plugin/adapter/serve_qi21.py" &
 
 POD_PID=$!
 POD_RC=0
